@@ -1,0 +1,7 @@
+// Скопируйте этот файл в Local.xcconfig и впишите свои значения. Local.xcconfig не попадает в git.
+
+// Префикс идентификаторов приложения: свой, например com.ivanov
+BUNDLE_ID_PREFIX = com.example
+
+// Team ID: developer.apple.com/account → Membership details, либо Xcode → Settings → Accounts → Team ID.
+DEVELOPMENT_TEAM = XXXXXXXXXX

@@ -1,0 +1,11 @@
+// Настройки сборки, общие для всех. Свои значения кладите в Local.xcconfig, его нет в git:
+// скопируйте Local.xcconfig.example в Local.xcconfig и впишите свои.
+
+// Префикс идентификаторов: из него строятся bundle ID, App Group и имя записи в Keychain.
+// Свой префикс вида com.ваше-имя нужен, потому что чужие идентификаторы Apple не отдаёт.
+BUNDLE_ID_PREFIX = com.example
+
+// Идентификатор команды разработчика (Team ID). Пусто: Xcode предложит выбрать команду сам.
+DEVELOPMENT_TEAM =
+
+#include? "Local.xcconfig"

@@ -1,0 +1,161 @@
+name: DeyeBattery
+
+options:
+  bundleIdPrefix: com.example
+  developmentLanguage: ru
+  createIntermediateGroups: true
+  xcodeVersion: "2720"
+  deploymentTarget:
+    iOS: "17.0"
+
+# Team ID и префикс идентификаторов (BUNDLE_ID_PREFIX) лежат в Config.xcconfig.
+# Свои значения кладите в Local.xcconfig: он не попадает в git (пример: Local.xcconfig.example).
+configFiles:
+  Debug: Config.xcconfig
+  Release: Config.xcconfig
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    # Рекомендованные Xcode настройки: без них он снова предложит «Update to recommended settings».
+    STRING_CATALOG_GENERATE_SYMBOLS: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+
+targets:
+  DeyeBattery:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - Shared
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Батарея Deye
+        CFBundleLocalizations: [ru, en]
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        ITSAppUsesNonExemptEncryption: false
+        DeyeBundlePrefix: "$(BUNDLE_ID_PREFIX)"
+    entitlements:
+      path: App/DeyeBattery.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - "group.$(BUNDLE_ID_PREFIX).DeyeBattery"
+        keychain-access-groups:
+          - "$(AppIdentifierPrefix)$(BUNDLE_ID_PREFIX).DeyeBattery.shared"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(BUNDLE_ID_PREFIX).DeyeBattery"
+        TARGETED_DEVICE_FAMILY: "1"
+    dependencies:
+      - target: DeyeBatteryWidget
+      - target: DeyeBatteryWatch
+
+  DeyeBatteryWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widget
+      - Shared
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Батарея Deye
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        DeyeBundlePrefix: "$(BUNDLE_ID_PREFIX)"
+    entitlements:
+      path: Widget/DeyeBatteryWidget.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - "group.$(BUNDLE_ID_PREFIX).DeyeBattery"
+        keychain-access-groups:
+          - "$(AppIdentifierPrefix)$(BUNDLE_ID_PREFIX).DeyeBattery.shared"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(BUNDLE_ID_PREFIX).DeyeBattery.Widget"
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+
+  DeyeBatteryWatch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - Watch
+      - Shared
+      - App/AppModel.swift
+    info:
+      path: Watch/Info.plist
+      properties:
+        CFBundleDisplayName: Батарея Deye
+        CFBundleLocalizations: [ru, en]
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: "$(BUNDLE_ID_PREFIX).DeyeBattery"
+        DeyeBundlePrefix: "$(BUNDLE_ID_PREFIX)"
+    entitlements:
+      path: Watch/DeyeBatteryWatch.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - "group.$(BUNDLE_ID_PREFIX).DeyeBattery"
+        keychain-access-groups:
+          - "$(AppIdentifierPrefix)$(BUNDLE_ID_PREFIX).DeyeBattery.shared"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(BUNDLE_ID_PREFIX).DeyeBattery.watchkitapp"
+    dependencies:
+      - target: DeyeBatteryWatchWidget
+
+  DeyeBatteryWatchWidget:
+    type: app-extension
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - WatchWidget
+      - Shared
+    info:
+      path: WatchWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Батарея Deye
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        DeyeBundlePrefix: "$(BUNDLE_ID_PREFIX)"
+    entitlements:
+      path: WatchWidget/DeyeBatteryWatchWidget.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - "group.$(BUNDLE_ID_PREFIX).DeyeBattery"
+        keychain-access-groups:
+          - "$(AppIdentifierPrefix)$(BUNDLE_ID_PREFIX).DeyeBattery.shared"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(BUNDLE_ID_PREFIX).DeyeBattery.watchkitapp.Widget"
+        SKIP_INSTALL: YES
+
+  DeyeBatteryTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Tests
+      - Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(BUNDLE_ID_PREFIX).DeyeBattery.Tests"
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  DeyeBattery:
+    build:
+      targets:
+        DeyeBattery: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - DeyeBatteryTests

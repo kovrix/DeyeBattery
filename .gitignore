@@ -1,0 +1,12 @@
+DerivedData/
+build/
+.build/
+*.xcuserstate
+xcuserdata/
+.DS_Store
+
+# Личные настройки сборки (Team ID и префикс идентификаторов): шаблон в Local.xcconfig.example
+Local.xcconfig
+
+# Проект Xcode создаёт xcodegen из project.yml (в нём лежит Team ID)
+DeyeBattery.xcodeproj/
