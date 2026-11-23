@@ -159,3 +159,11 @@ schemes:
       config: Debug
       targets:
         - DeyeBatteryTests
+
+  # Отдельная общая схема для часов: на неё опирается scripts/renew.sh, и она нужна при запуске на часах из Xcode.
+  DeyeBatteryWatch:
+    build:
+      targets:
+        DeyeBatteryWatch: all
+    run:
+      config: Debug
