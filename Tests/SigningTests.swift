@@ -43,7 +43,7 @@ final class SigningTests: XCTestCase {
         XCTAssertEqual(result.level, .ok)
         XCTAssertTrue(result.text.hasPrefix("Подпись действует ещё 5 дн, до "), result.text)
         XCTAssertTrue(result.text.contains("17:03"), result.text)
-        XCTAssertFalse(result.text.contains("Xcode"), "обычная строка без подсказки")
+        XCTAssertFalse(result.text.contains("renew.sh"), "обычная строка без подсказки")
 
         let edge = notice(remaining: 49 * 3600)
         XCTAssertEqual(edge.level, .ok)
@@ -54,7 +54,7 @@ final class SigningTests: XCTestCase {
         let day = notice(remaining: 47 * 3600)
         XCTAssertEqual(day.level, .soon)
         XCTAssertTrue(day.text.contains("истекает через 1 дн"), day.text)
-        XCTAssertTrue(day.text.contains("Пересоберите приложение из Xcode"), day.text)
+        XCTAssertTrue(day.text.hasSuffix("до 15 нояб., 17:03. Обновите её на Маке: scripts/renew.sh."), day.text)
 
         XCTAssertEqual(notice(remaining: 48 * 3600).level, .soon, "ровно два дня уже предупреждение")
         XCTAssertTrue(notice(remaining: 5 * 3600 + 600).text.contains("через 5 ч"))
@@ -65,6 +65,7 @@ final class SigningTests: XCTestCase {
         let result = notice(remaining: -60)
         XCTAssertEqual(result.level, .expired)
         XCTAssertTrue(result.text.contains("истекла"), result.text)
+        XCTAssertTrue(result.text.hasSuffix("Обновите её на Маке: scripts/renew.sh."), result.text)
         XCTAssertEqual(notice(remaining: 0).level, .expired)
     }
 

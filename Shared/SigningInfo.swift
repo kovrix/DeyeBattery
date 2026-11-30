@@ -1,7 +1,7 @@
 import Foundation
 
 // Срок действия подписи приложения. Бесплатный Apple ID подписывает сборку на 7 дней: потом приложение и виджет
-// перестают запускаться, пока их не пересоберут из Xcode. Дату берём из профиля, вшитого в бандл.
+// перестают запускаться, пока подпись не обновят на Маке (scripts/renew.sh). Дату берём из профиля, вшитого в бандл.
 
 enum SigningInfo {
     /// Дата окончания профиля или nil: в симуляторе и у сборок без профиля (например, из App Store) его нет.
@@ -28,6 +28,8 @@ struct SigningNotice: Equatable {
 
     /// За сколько до конца строка становится предупреждением.
     static let warnWithin: TimeInterval = 2 * 24 * 3600
+    /// Что делать. Запуск из Xcode подпись не продлевает, пока прежняя действует; скрипт берёт новую в любой момент.
+    static let renewHint = "Обновите её на Маке: scripts/renew.sh."
 
     let level: Level
     let text: String
@@ -38,11 +40,11 @@ struct SigningNotice: Equatable {
         let amount = Self.amountText(remaining)
         if remaining <= 0 {
             level = .expired
-            text = "Подпись истекла \(until). Пересоберите приложение из Xcode."
+            text = "Подпись истекла \(until). \(Self.renewHint)"
         } else if remaining <= Self.warnWithin {
             level = .soon
             let when = amount.map { "через \($0)" } ?? "меньше чем через час"
-            text = "Подпись истекает \(when), до \(until). Пересоберите приложение из Xcode."
+            text = "Подпись истекает \(when), до \(until). \(Self.renewHint)"
         } else {
             level = .ok
             text = "Подпись действует ещё \(amount ?? "меньше часа"), до \(until)"

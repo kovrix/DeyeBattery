@@ -20,7 +20,7 @@ enum ExpiryReminder {
 
         let content = UNMutableNotificationContent()
         content.title = "Батарея Deye"
-        content.body = "Подпись приложения истекает \(SigningNotice.dateText(expiresAt)): после этого виджет перестанет обновляться. Подключите iPhone к Mac и запустите проект из Xcode."
+        content.body = "Подпись приложения истекает \(SigningNotice.dateText(expiresAt)): после этого виджет перестанет обновляться. Подключите iPhone к Маку и запустите scripts/renew.sh."
         content.sound = .default
 
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: fireDate)

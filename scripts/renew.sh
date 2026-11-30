@@ -10,8 +10,10 @@
 #   scripts/renew.sh status   срок подписи; ничего не собирает и не ставит
 #
 # Нужно: iPhone и часы подключены (кабель или сеть) и разблокированы; Xcode с вашим Apple ID.
-# Xcode продлевает подпись только после того, как она истекла: пока срок идёт, он берёт прежнюю,
-# поэтому запускать скрипт имеет смысл, когда подпись уже истекла (или вот-вот истечёт).
+# Подпись каждый раз новая, на 7 дней от запуска, поэтому обновлять можно заранее, не дожидаясь,
+# пока она истечёт. Пока на Маке лежит действующий профиль подписи, Xcode берёт его снова, и срок
+# не сдвигается. Поэтому перед сборкой скрипт убирает прежние профили этого приложения, и Xcode
+# получает у Apple новые. Если сборка не удалась, прежние профили возвращаются на место.
 #
 # Если устройств несколько, задайте нужные явно: PHONE_UDID=... WATCH_UDID=... scripts/renew.sh
 
@@ -22,7 +24,9 @@ cd "$ROOT" || exit 1
 PROJECT="DeyeBattery.xcodeproj"
 DERIVED="$ROOT/build/renew" # отдельная папка, чтобы не мешать сборкам из Xcode
 PROFILES="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+ASIDE="$DERIVED/old-profiles" # сюда на время сборки уходят прежние профили
 FAILED=0
+REFRESHED=" " # для каких частей (phone, watch) в этом запуске уже взяли новую подпись
 
 say() { printf '%s\n' "$*"; }
 step() { printf '\n\033[1m%s\033[0m\n' "$*"; }
@@ -48,6 +52,73 @@ describe_expiry() {
 # Читают профиль подписи (файл .mobileprovision).
 profile_expiry() { security cms -D -i "$1" 2>/dev/null | plutil -extract ExpirationDate raw -o - - 2>/dev/null; }
 profile_name() { security cms -D -i "$1" 2>/dev/null | plutil -extract Name raw -o - - 2>/dev/null; }
+# Bundle ID, для которого выпущен профиль: application-identifier без Team ID.
+profile_bundle_id() {
+  local appid
+  appid="$(security cms -D -i "$1" 2>/dev/null |
+    plutil -extract Entitlements.application-identifier raw -o - - 2>/dev/null)" || return 1
+  printf '%s' "${appid#*.}"
+}
+
+# Префикс идентификаторов, как в сборке: из Local.xcconfig, иначе из Config.xcconfig.
+bundle_prefix() {
+  local file value=""
+  for file in Local.xcconfig Config.xcconfig; do
+    [ -f "$file" ] || continue
+    value="$(sed -n 's/^[[:space:]]*BUNDLE_ID_PREFIX[[:space:]]*=[[:space:]]*\([^[:space:]]*\).*/\1/p' "$file" | tail -n 1)"
+    [ -n "$value" ] && break
+  done
+  printf '%s' "${value:-com.example}"
+}
+PREFIX="$(bundle_prefix)"
+
+# Есть ли на Маке профиль для bundle ID $1.
+has_profile() {
+  local file
+  for file in "$PROFILES"/*.mobileprovision; do
+    [ -e "$file" ] || continue
+    [ "$(profile_bundle_id "$file")" = "$1" ] && return 0
+  done
+  return 1
+}
+
+# Убирает прежние профили частей $@ (phone, watch), чтобы Xcode получил у Apple новые на 7 дней.
+# Часть, для которой в этом запуске подпись уже обновлена, повторно не трогает.
+refresh_signing() {
+  local kind file bid wanted ids=""
+  for kind in "$@"; do
+    case "$REFRESHED" in *" $kind "*) continue ;; esac
+    REFRESHED="$REFRESHED$kind "
+    case "$kind" in
+      phone) ids="$ids $PREFIX.DeyeBattery $PREFIX.DeyeBattery.Widget" ;;
+      watch) ids="$ids $PREFIX.DeyeBattery.watchkitapp $PREFIX.DeyeBattery.watchkitapp.Widget" ;;
+    esac
+  done
+  [ -n "$ids" ] || return 0
+  say "  беру новую подпись на 7 дней…"
+  mkdir -p "$ASIDE"
+  for file in "$PROFILES"/*.mobileprovision; do
+    [ -e "$file" ] || continue
+    bid="$(profile_bundle_id "$file")" || continue
+    for wanted in $ids; do
+      if [ "$bid" = "$wanted" ]; then
+        mv "$file" "$ASIDE/"
+        break
+      fi
+    done
+  done
+}
+
+# Сборка не удалась: возвращает прежние профили тем частям, у которых новых нет.
+restore_profiles() {
+  local file
+  for file in "$ASIDE"/*.mobileprovision; do
+    [ -e "$file" ] || continue
+    has_profile "$(profile_bundle_id "$file")" || mv "$file" "$PROFILES/"
+  done
+  rm -rf "$ASIDE"
+  REFRESHED=" "
+}
 
 show_status() {
   step "Срок подписи (профили на этом Маке)"
@@ -133,7 +204,7 @@ install_and_launch() {
 }
 
 # $1 — название для людей, $2 — тип устройства, $3 — UDID из окружения,
-# $4 — схема, $5 — папка продуктов, $6 — имя .app
+# $4 — схема, $5 — папка продуктов, $6 — имя .app, $7 — чью подпись обновить (phone и/или watch)
 renew_one() {
   step "$1"
   if ! pick_device "$2" "$3"; then
@@ -141,10 +212,13 @@ renew_one() {
     return
   fi
   say "  устройство: $DEVICE_NAME"
+  refresh_signing $7
   if ! build_app "$4" "$DEVICE_UDID"; then
-    fail "  сборка не удалась. Журнал: $DERIVED/xcodebuild-$4.log"
+    restore_profiles
+    fail "  сборка не удалась, прежняя подпись осталась. Журнал: $DERIVED/xcodebuild-$4.log"
     return
   fi
+  rm -rf "$ASIDE"
   local app="$DERIVED/Build/Products/$5/$6"
   if [ ! -d "$app" ]; then
     fail "  не нашёл собранное приложение: $app"
@@ -172,11 +246,15 @@ case "$mode" in
 esac
 
 show_status
+# Приложение iPhone несёт внутри себя приложение для часов. При полном обновлении новая подпись
+# для часов выпускается уже при сборке для iPhone, и сроки у обоих устройств совпадают.
+phone_parts=phone
+[ "$mode" = all ] && phone_parts="phone watch"
 if [ "$mode" = all ] || [ "$mode" = phone ]; then
-  renew_one "iPhone" iPhone "${PHONE_UDID:-}" DeyeBattery Debug-iphoneos DeyeBattery.app
+  renew_one "iPhone" iPhone "${PHONE_UDID:-}" DeyeBattery Debug-iphoneos DeyeBattery.app "$phone_parts"
 fi
 if [ "$mode" = all ] || [ "$mode" = watch ]; then
-  renew_one "Apple Watch" appleWatch "${WATCH_UDID:-}" DeyeBatteryWatch Debug-watchos DeyeBatteryWatch.app
+  renew_one "Apple Watch" appleWatch "${WATCH_UDID:-}" DeyeBatteryWatch Debug-watchos DeyeBatteryWatch.app watch
 fi
 
 step "Итог"
