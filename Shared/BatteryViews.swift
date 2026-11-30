@@ -407,6 +407,8 @@ struct WatchBatteryCard: View {
                 Text("\(Fmt.percentValue(snapshot.socPercent))%")
                     .font(.system(size: 17, weight: .bold, design: .rounded))
                     .foregroundStyle(color)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7) // «100%» иначе переносится на две строки
             }
             .frame(width: 44)
 
@@ -435,12 +437,12 @@ struct WatchBatteryCard: View {
                 .font(.caption.weight(.semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-                if let estimate = snapshot.estimate {
-                    Text("\(estimate.title) \(estimate.text)")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                // «До 100%» — пока идёт заряд; «хватит» — всегда: пока свет есть, по нагрузке дома.
+                if let hours = snapshot.chargeHours {
+                    estimateLine(BatteryEstimate(isCharging: true, hours: hours))
+                }
+                if let hours = snapshot.backupRuntimeHours {
+                    estimateLine(BatteryEstimate(isCharging: false, hours: hours))
                 }
                 // Два чипа помещаются с полными подписями; с солнцем (три чипа) берём короткие.
                 ViewThatFits(in: .horizontal) {
@@ -450,6 +452,14 @@ struct WatchBatteryCard: View {
                 .padding(.top, 4)
             }
         }
+    }
+
+    private func estimateLine(_ estimate: BatteryEstimate) -> some View {
+        Text("\(estimate.title) \(estimate.text)")
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
     }
 }
 
@@ -519,9 +529,16 @@ private struct RectangularBatteryView: View {
             HStack(spacing: 4) {
                 FreshnessLabel(snapshot: snapshot, now: now, isOffline: isOffline)
                 Spacer(minLength: 0)
+                #if os(watchOS)
+                // На часах — всегда «на сколько хватит»: пока свет есть, по нагрузке дома.
+                if let hours = snapshot.backupRuntimeHours {
+                    Text(Fmt.duration(hours: hours)).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                #else
                 if let estimate = snapshot.estimate {
                     Text(estimate.isCharging ? "→100% \(estimate.text)" : estimate.text).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                 }
+                #endif
             }
         }
         .padding(.horizontal, 4)

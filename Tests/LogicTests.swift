@@ -112,6 +112,32 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(snapshot(soc: 99, watts: -2430).estimate?.isCharging, false)
     }
 
+    func testBackupRuntimeUsesHomeLoadWhileGridIsOn() {
+        func snapshot(soc: Double, net: Double?, load: Double?, capacity: Double? = 4.8) -> BatterySnapshot {
+            BatterySnapshot(socPercent: soc, batteryNetW: net, loadW: load, fetchedAt: t0, capacityKWh: capacity, reservePercent: 20)
+        }
+        // Свет есть, батарея полная: (100 − 20)% × 4,8 кВт·ч = 3840 Вт·ч; при нагрузке дома 420 Вт ≈ 9,14 ч
+        let full = snapshot(soc: 100, net: 0, load: 420)
+        XCTAssertNil(full.estimate, "на iPhone в ожидании оценки по-прежнему нет")
+        XCTAssertEqual(full.backupRuntimeHours ?? 0, 9.143, accuracy: 0.001)
+        XCTAssertEqual(Fmt.duration(hours: 9.143), "≈ 9 ч 10 мин")
+
+        // Идёт заряд: «хватит» по нагрузке дома, «до 100%» остаётся отдельно
+        let charging = snapshot(soc: 85, net: 1200, load: 420)
+        XCTAssertEqual(charging.backupRuntimeHours ?? 0, 7.429, accuracy: 0.001)
+        XCTAssertEqual(charging.chargeHours ?? 0, 0.6, accuracy: 0.001)
+
+        // Света нет: по фактическому разряду, он больше нагрузки на потребление самого инвертора
+        let outage = snapshot(soc: 80, net: -470, load: 420)
+        XCTAssertEqual(outage.backupRuntimeHours ?? 0, 6.128, accuracy: 0.001)
+        XCTAssertEqual(outage.backupRuntimeHours, outage.runtimeHours)
+
+        XCTAssertNil(snapshot(soc: 100, net: 0, load: 420, capacity: nil).backupRuntimeHours, "без ёмкости")
+        XCTAssertNil(snapshot(soc: 100, net: 0, load: nil).backupRuntimeHours, "без нагрузки")
+        XCTAssertNil(snapshot(soc: 100, net: 0, load: 10).backupRuntimeHours, "нагрузки почти нет")
+        XCTAssertEqual(snapshot(soc: 15, net: 0, load: 420).backupRuntimeHours, 0, "ниже минимального заряда")
+    }
+
     func testActiveSources() {
         func sources(net: Double?, pv: Double?) -> Set<PowerSource> {
             BatterySnapshot(socPercent: 50, batteryNetW: net, pvW: pv, fetchedAt: t0).activeSources

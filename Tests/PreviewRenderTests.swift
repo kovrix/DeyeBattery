@@ -47,9 +47,16 @@ final class PreviewRenderTests: XCTestCase {
         gridCharging.loadW = 280
         gridCharging.pvW = 0
         gridCharging.gridW = 1290
+        var gridIdle = DemoData.charging(now: now)
+        gridIdle.socPercent = 100
+        gridIdle.batteryNetW = 0
+        gridIdle.loadW = 420
+        gridIdle.pvW = 0
+        gridIdle.gridW = 430
         var cached = DemoData.snapshot(now: now.addingTimeInterval(-600))
         cached.pvW = 0
         let watchScenarios: [(String, BatteryViewState)] = [
+            ("Свет есть: батарея полная", .data(gridIdle, now: now, isOffline: false)),
             ("Свет пропал: разряд 76%", .data(discharging, now: now, isOffline: false)),
             ("Свет есть: заряд 92%", .data(gridCharging, now: now, isOffline: false)),
             ("С солнцем (три чипа)", .data(DemoData.charging(now: now), now: now, isOffline: false)),

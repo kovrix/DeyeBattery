@@ -112,10 +112,23 @@ extension BatterySnapshot {
 
     /// Сколько часов хватит батареи при текущем разряде. nil, если не разряд или нет ёмкости.
     var runtimeHours: Double? {
-        guard direction == .discharging, let watts = batteryNetW, let capacity = capacityKWh, capacity > 0 else { return nil }
-        let usableWh = (clampedSOC - (reservePercent ?? 0)) / 100 * capacity * 1000
-        guard usableWh > 0 else { return 0 }
-        return usableWh / abs(watts)
+        guard direction == .discharging, let watts = batteryNetW, let usable = usableWh else { return nil }
+        return usable / abs(watts)
+    }
+
+    /// На сколько хватит батареи при любом состоянии (для часов): при разряде — по разряду, иначе — по нагрузке
+    /// дома, как будто свет пропал прямо сейчас. Собственное потребление инвертора сюда не входит, поэтому без
+    /// света реальное время чуть меньше. nil без ёмкости или без заметной нагрузки.
+    var backupRuntimeHours: Double? {
+        if direction == .discharging { return runtimeHours }
+        guard let load = loadW, load > Self.idleThresholdW, let usable = usableWh else { return nil }
+        return usable / load
+    }
+
+    /// Энергия батареи выше минимального заряда, Вт·ч. nil без ёмкости.
+    private var usableWh: Double? {
+        guard let capacity = capacityKWh, capacity > 0 else { return nil }
+        return max(0, (clampedSOC - (reservePercent ?? 0)) / 100 * capacity * 1000)
     }
 }
 
