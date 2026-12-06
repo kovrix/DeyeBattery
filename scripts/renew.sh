@@ -179,10 +179,15 @@ build_app() {
   local log="$DERIVED/xcodebuild-$1.log"
   mkdir -p "$DERIVED"
   say "  собираю схему $1 (в первый раз дольше)…"
+  # Часы подключаются через iPhone и иногда просыпаются дольше 30 секунд, которые xcodebuild ждёт по умолчанию.
   if ! xcodebuild -project "$PROJECT" -scheme "$1" -configuration Debug \
-    -destination "id=$2" -derivedDataPath "$DERIVED" \
+    -destination "id=$2" -destination-timeout 180 -derivedDataPath "$DERIVED" \
     -allowProvisioningUpdates build >"$log" 2>&1; then
     tail -n 25 "$log"
+    if grep -q "Timed out waiting for all destinations" "$log"; then
+      warn "  Устройство не отозвалось. Разбудите его (на часах поднимите руку и разблокируйте, iPhone рядом
+  и разблокирован) и повторите команду."
+    fi
     return 1
   fi
 }
