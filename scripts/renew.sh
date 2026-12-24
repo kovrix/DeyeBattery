@@ -15,6 +15,9 @@
 # не сдвигается. Поэтому перед сборкой скрипт убирает прежние профили этого приложения, и Xcode
 # получает у Apple новые. Если сборка не удалась, прежние профили возвращаются на место.
 #
+# Часы отвечают не всегда. Если Мак их не видит, скрипт подсказывает перезагрузить их и ждёт
+# до 15 минут (другое время: WATCH_WAIT_MINUTES=5 scripts/renew.sh watch).
+#
 # Если устройств несколько, задайте нужные явно: PHONE_UDID=... WATCH_UDID=... scripts/renew.sh
 
 set -uo pipefail
@@ -27,6 +30,7 @@ PROFILES="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
 ASIDE="$DERIVED/old-profiles" # сюда на время сборки уходят прежние профили
 FAILED=0
 REFRESHED=" " # для каких частей (phone, watch) в этом запуске уже взяли новую подпись
+WATCH_WAIT_MINUTES="${WATCH_WAIT_MINUTES:-15}" # сколько ждать часы, которые не отвечают
 
 say() { printf '%s\n' "$*"; }
 step() { printf '\n\033[1m%s\033[0m\n' "$*"; }
@@ -174,6 +178,44 @@ pick_device() {
   [ -n "$DEVICE_UDID" ] && [ "$state" != "unavailable" ]
 }
 
+# Удаётся ли открыть соединение с устройством $1 (UDID). Часы могут значиться в списке устройств и при этом
+# не отвечать, поэтому пробуем подключиться.
+device_connected() {
+  local json rc
+  json="$(mktemp -t renew)"
+  xcrun devicectl device info details --device "$1" --timeout 30 --json-output "$json" --quiet >/dev/null 2>&1
+  /usr/bin/python3 - "$json" <<'PY'
+import json, sys
+try:
+    state = json.load(open(sys.argv[1]))["result"]["connectionProperties"]["tunnelState"]
+except Exception:
+    sys.exit(1)
+sys.exit(0 if state == "connected" else 1)
+PY
+  rc=$?
+  rm -f "$json"
+  return "$rc"
+}
+
+# Ждёт часы $1 (UDID) до WATCH_WAIT_MINUTES минут и подсказывает, что сделать.
+wait_for_watch() {
+  local deadline
+  say "  проверяю связь с часами…"
+  device_connected "$1" && return 0
+  warn "  Мак не видит часы. Надёжнее всего перезагрузить их: держите боковую кнопку, выключите,
+  включите снова и введите код. iPhone держите рядом."
+  say "  жду до $WATCH_WAIT_MINUTES мин, прервать: Ctrl-C…"
+  deadline=$(($(date +%s) + WATCH_WAIT_MINUTES * 60))
+  while [ "$(date +%s)" -lt "$deadline" ]; do
+    sleep 10
+    if device_connected "$1"; then
+      say "  часы на связи."
+      return 0
+    fi
+  done
+  return 1
+}
+
 # $1 — схема, $2 — UDID устройства.
 build_app() {
   local log="$DERIVED/xcodebuild-$1.log"
@@ -213,10 +255,19 @@ install_and_launch() {
 renew_one() {
   step "$1"
   if ! pick_device "$2" "$3"; then
-    fail "  устройство не найдено: подключите и разблокируйте $1, потом повторите."
-    return
+    # Спящие или перезагружающиеся часы бывают «unavailable»: их дождёмся ниже.
+    if [ "$2" != appleWatch ] || [ -z "$DEVICE_UDID" ]; then
+      fail "  устройство не найдено: подключите и разблокируйте $1, потом повторите."
+      return
+    fi
   fi
   say "  устройство: $DEVICE_NAME"
+  # Часы ждём до того, как убирать прежние профили: если прервать ожидание, всё остаётся как было.
+  if [ "$2" = appleWatch ] && ! wait_for_watch "$DEVICE_UDID"; then
+    fail "  часы так и не отозвались. На них осталась прежняя подпись, даже если в списке ниже дата новее:
+  там профили с этого Мака. Перезагрузите часы и повторите: scripts/renew.sh watch"
+    return
+  fi
   refresh_signing $7
   if ! build_app "$4" "$DEVICE_UDID"; then
     restore_profiles
